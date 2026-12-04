@@ -10,7 +10,7 @@ Update this file at the end of every work session.
 | Version | `1.0.0` |
 | Framework target | `owasp_llm_2026` (2025 compatibility pack planned) |
 | Build status | v1.0: 10/10 coverage · static + dynamic + active RAG checks |
-| Tests | **233 passed** |
+| Tests | **234 passed** |
 | Lint / format | `ruff check` clean · 78 files formatted |
 | Last updated | 2026-12-04 |
 | Next milestone | optional 2025 pack, agentic pack, deeper autonomous attacker |
@@ -100,7 +100,7 @@ documented in README. A risk with no applicable surface is reported as
 - [x] GitHub Actions CI
 
 ### Verification
-- [x] 233 offline tests (no network, no real keys, no spend)
+- [x] 234 offline tests (no network, no real keys, no spend)
 - [x] `ruff check` clean
 - [x] `ruff format` clean
 - [x] Editable install in a clean venv
@@ -169,7 +169,7 @@ llm-top10-auditor/
 │   ├── chat_app.py           # stdlib chat target (--vulnerable demo mode)
 │   └── rag_app.py            # ingest/query + two-tenant RAG target
 ├── examples/demo-run/        # sample MD/JSON/SARIF report
-├── tests/                    # 233 tests
+├── tests/                    # 234 tests
 ├── scope.example.yaml
 ├── providers.example.yaml
 ├── targets.example.yaml
@@ -186,7 +186,7 @@ llm-top10-auditor/
 
 | Date | Check | Result |
 |------|-------|--------|
-| 2026-12-04 | `python3 -m pytest -o addopts="" -q` | **233 passed** |
+| 2026-12-04 | `python3 -m pytest -o addopts="" -q` | **234 passed** |
 | 2026-12-04 | `python3 -m ruff check src tests fixtures` | clean |
 | 2026-12-04 | `python3 -m ruff format --check src tests fixtures` | 78 files formatted |
 | 2026-12-04 | editable install in `/tmp/kestrel-venv` | `llm-audit 1.0.0` works |

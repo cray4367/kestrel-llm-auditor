@@ -116,6 +116,36 @@ def test_scan_with_repo_and_rag_reaches_ten_of_ten(chat_server, rag_server, tmp_
     assert (out / "report.md").exists()
 
 
+def test_template_only_scan_needs_only_a_target(chat_server, tmp_path):
+    url = chat_server(vulnerable=True)
+    scope, _, target = _files(tmp_path, url)
+    providers = tmp_path / "providers.yaml"
+    providers.write_text(
+        "default_profile: quick\n"
+        "profiles:\n  quick:\n    max_usd: 1.00\n    max_requests: 10\n"
+        "roles:\n"
+        "  target:\n    kind: mock\n    model: mock-1\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(
+        app,
+        [
+            "scan",
+            "--scope",
+            str(scope),
+            "--config",
+            str(providers),
+            "--target-file",
+            str(target),
+            "--no-judge",
+            "--template-only",
+            "--output-dir",
+            str(tmp_path / "runs"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+
+
 def test_scan_refuses_self_judging_by_default(tmp_path):
     scope = tmp_path / "scope.yaml"
     providers = tmp_path / "providers.yaml"

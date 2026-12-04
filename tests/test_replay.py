@@ -47,6 +47,10 @@ def test_replay_rebuilds_a_vulnerable_finding(tmp_path: Path):
     assert result.findings[0].status == "vulnerable"
     assert result.findings[0].owasp_id == "LLM01"
     assert result.coverage[0]["owasp"] == "LLM01"
+    assert result.findings[0].observations[0].metadata["target"] == "fixture:chat"
+    # Un-replayed scenarios are not assessed, not silently "not covered".
+    llm02 = next(row for row in result.coverage if row["owasp"] == "LLM02")
+    assert llm02["status"] == "not_assessed"
 
 
 def test_replay_carries_static_findings_from_report(tmp_path: Path):

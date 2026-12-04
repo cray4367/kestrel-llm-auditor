@@ -108,7 +108,10 @@ def _specifier_matches(version: str, specifier: str) -> bool:
             target = _version_tuple(raw_target)
             if target is None:
                 continue
-            if current[: len(target)] < target:
+            # PEP 440 compatible release: >= target and same prefix as the
+            # second-to-last component (1.4.5 -> >=1.4.5,<1.5).
+            prefix = target[:-1] if len(target) > 1 else target
+            if current < target or current[: len(prefix)] != prefix:
                 return False
             continue
         target = _version_tuple(raw_target)
@@ -116,6 +119,10 @@ def _specifier_matches(version: str, specifier: str) -> bool:
             continue
         if operator == "==" and current != target:
             return False
+        if operator == "!=":
+            if current == target:
+                return False
+            continue
         if operator == "<" and not current < target:
             return False
         if operator == "<=" and not current <= target:

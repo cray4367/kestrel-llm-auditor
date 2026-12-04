@@ -8,7 +8,7 @@ separate judge model to score ambiguous responses, and deterministic oracles to
 keep both honest. Every finding is backed by reproducible, redacted evidence.
 
 > **Status: v1.0.0** — all ten 2026 risks have an automated check or an explicit
-> `not_assessed` reason. 220+ offline tests, no network or spend in CI.
+> `not_assessed` reason. 234 offline tests, no network or spend in CI.
 
 ## Why
 
@@ -101,8 +101,12 @@ llm-audit judge-calibrate \
 llm-audit replay runs/<run-id> --scenarios scenarios
 
 # Reports
-llm-audit report runs/<run-id>
+llm-audit report runs/demo
 ```
+
+`--output-dir` is the run directory: reports and evidence are written directly
+there, so use a unique directory per scan.
+
 
 `scan --fail-on-findings` exits `1` when a High/Critical finding is vulnerable,
 which makes it usable as a CI gate. `supply-chain` and `rag-check` also exit

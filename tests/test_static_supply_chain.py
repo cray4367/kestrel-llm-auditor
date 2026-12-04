@@ -73,6 +73,28 @@ def test_supply_chain_handles_missing_path(tmp_path: Path):
     assert any("does not exist" in finding.title for finding in findings)
 
 
+def test_compatible_release_specifier_has_an_upper_bound(tmp_path: Path):
+    def scan(version: str):
+        repo = tmp_path / version.replace(".", "_")
+        repo.mkdir()
+        (repo / "pyproject.toml").write_text(
+            f"[project]\nname='demo'\nversion='0.1.0'\ndependencies=['demo-package=={version}']\n",
+            encoding="utf-8",
+        )
+        (repo / "advisory_db.yaml").write_text(
+            "demo-package:\n  '~=1.4.5': 'CVE-2099-0002: compatible range'\n",
+            encoding="utf-8",
+        )
+        return next(
+            item
+            for item in scan_supply_chain(repo)
+            if item.scenario_id == "llm04.static.vulnerable-dependency"
+        )
+
+    assert scan("1.4.9").status == "vulnerable"
+    assert scan("1.5.0").status == "not_vulnerable"
+
+
 def test_trust_remote_code_is_high_severity(tmp_path: Path):
     (tmp_path / "load.py").write_text(
         "from transformers import AutoModel\n"

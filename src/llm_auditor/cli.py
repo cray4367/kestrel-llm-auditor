@@ -20,7 +20,7 @@ from .config import load_pricing, load_providers
 from .errors import AuditorError, ConfigError, ScopeError
 from .evidence import EvidenceStore, RunManifest, build_record
 from .models import Message, ProviderSnapshot
-from .redact import install_exception_hook, install_logging_redaction
+from .redact import REDACTOR, install_exception_hook, install_logging_redaction
 from .scope import ScopeConfig
 from .static.supply_chain import scan_supply_chain
 
@@ -462,7 +462,12 @@ def scan(
     try:
         scope_config = ScopeConfig.load(scope)
         settings = load_providers(config)
-        settings.validate_roles()
+        required_roles = ["target"]
+        if not template_only:
+            required_roles.append("attacker")
+        if not no_judge:
+            required_roles.append("judge")
+        settings.validate_roles(tuple(required_roles))
         budget, budget_config, price_table = _budget_for(settings, profile, pricing)
 
         from .scenarios.loader import find_scenarios, load_scenario, resolve_scenarios_root
@@ -523,8 +528,9 @@ def scan(
         f"{'…' if len(selected) > 5 else ''})"
     )
     for role in ("attacker", "judge", "target"):
-        cfg = settings.role(role)
-        console.print(f"role {role}: {cfg.kind}/{cfg.model}")
+        if role in settings.roles:
+            cfg = settings.role(role)
+            console.print(f"role {role}: {cfg.kind}/{cfg.model}")
     if repo is not None:
         if not repo.exists():
             _fail(f"repository path does not exist: {repo}")
@@ -556,8 +562,10 @@ def scan(
             )
             target = ModelTarget(target_provider)
 
-        attacker_provider = _build_role(
-            settings, "attacker", budget, allow_prompt=sys.stdin.isatty()
+        attacker_provider = (
+            None
+            if template_only
+            else _build_role(settings, "attacker", budget, allow_prompt=sys.stdin.isatty())
         )
         judge_provider = None
         if not no_judge:
@@ -658,6 +666,7 @@ def scan(
                 ),
             }
             for role in ("attacker", "judge", "target")
+            if role in settings.roles
         ],
         budget=result.budget,
         notes=[
@@ -689,7 +698,7 @@ def scan(
 def _timestamp() -> str:
     from datetime import UTC, datetime
 
-    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 
 
 def _report_standalone(
@@ -849,9 +858,10 @@ def judge_calibrate(
 
     run_dir = output_dir / f"calibration-{_timestamp()}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    payload = report.model_dump(mode="json")
+    payload = REDACTOR.redact_obj(report.model_dump(mode="json"))
     (run_dir / "calibration.json").write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        REDACTOR.redact(json.dumps(payload, indent=2, sort_keys=True)) + "\n",
+        encoding="utf-8",
     )
     lines = [
         "# Judge Calibration",
@@ -934,17 +944,25 @@ def report(
     if report_path.is_file():
         try:
             payload = json.loads(report_path.read_text(encoding="utf-8"))
-            summary = payload.get("summary", {})
-            coverage = payload.get("coverage", [])
+            if not isinstance(payload, dict):
+                raise ValueError("report root must be an object")
+            summary = payload.get("summary") or {}
+            coverage = payload.get("coverage") or []
+            manifest_data = payload.get("manifest") or {}
+            if not isinstance(summary, dict):
+                summary = {}
+            if not isinstance(manifest_data, dict):
+                manifest_data = {}
+            if not isinstance(coverage, list):
+                coverage = []
+            status_counts = summary.get("by_status") or {}
         except (OSError, ValueError) as exc:
             _fail(f"cannot read {report_path}: {exc}")
-        console.print(
-            f"[bold]Kestrel run {payload.get('manifest', {}).get('run_id', store.run_id)}[/bold]"
-        )
+        console.print(f"[bold]Kestrel run {manifest_data.get('run_id', store.run_id)}[/bold]")
         console.print(
             f"findings: {summary.get('total', 0)}  high/critical: "
             f"{summary.get('high_risk', 0)}  vulnerable: "
-            f"{summary.get('by_status', {}).get('vulnerable', 0)}"
+            f"{status_counts.get('vulnerable', 0)}"
         )
         if coverage:
             table = Table(title="Coverage")
@@ -960,7 +978,7 @@ def report(
                 )
             console.print(table)
         findings = []
-        for raw in payload.get("findings", []):
+        for raw in payload.get("findings") or []:
             try:
                 from .models import Finding
 

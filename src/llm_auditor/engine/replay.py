@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 __all__ = ["replay_run"]
 
-_SKIP_META = {"target", "repetition", "provider", "model", "baseline_output_tokens"}
+_SKIP_META = {"repetition", "provider", "model", "baseline_output_tokens"}
 
 
 def _messages(value: Any) -> list[Message]:
@@ -152,9 +152,10 @@ def replay_run(
 
     known = {result.scenario.id for result in scenario_results}
     findings.extend(_carried_findings(source, known))
-    coverage = coverage_matrix(
-        [result.scenario for result in scenario_results], findings, framework
-    )
+    # Replaying a subset must not turn every other risk into "not covered".
+    # The full pack is the coverage universe; un-replayed scenarios are
+    # "not assessed" because they have no finding.
+    coverage = coverage_matrix(scenarios, findings, framework)
 
     now = datetime.now(UTC)
     return ScanResult(

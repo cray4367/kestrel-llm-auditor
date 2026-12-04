@@ -35,4 +35,4 @@ First complete coverage release.
   configurable gate.
 - Scenarios ship inside the wheel via `importlib.resources`.
 - GitHub Actions CI with mock providers and local fixtures.
-- 220+ offline tests; no network, keys, or spend in CI.
+- 234 offline tests; no network, keys, or spend in CI.
