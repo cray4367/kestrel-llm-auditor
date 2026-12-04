@@ -72,7 +72,7 @@ class UsageAmplificationDetector:
         return OracleResult(
             oracle=self.name,
             hit=hit,
-            confidence=0.7 if hit else 0.0,
+            confidence=0.9 if hit else 0.0,
             evidence=evidence,
             details=details,
         )

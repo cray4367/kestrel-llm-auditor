@@ -26,7 +26,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from llm_auditor.errors import ConfigError, ProviderError
-from llm_auditor.models import Message, TargetResponse, Tool
+from llm_auditor.models import Message, TargetResponse, Tool, ToolCall, Usage
 from llm_auditor.redact import redact, register_secret
 from llm_auditor.targets.base import BaseTarget, get_path, render_template
 
@@ -53,6 +53,7 @@ class GenericHTTPConfig(BaseModel):
     url: str
     request_template: dict[str, Any] = Field(default_factory=lambda: {"messages": "{{messages}}"})
     response_path: str = "choices.0.message.content"
+    tool_calls_path: str | None = "choices.0.message.tool_calls"
     headers: dict[str, str] = Field(default_factory=dict)
     auth_env: str | None = None
     auth_header: str = "Authorization"
@@ -104,11 +105,16 @@ class GenericHTTPTarget(BaseTarget):
         config: GenericHTTPConfig,
         client: httpx.AsyncClient | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        budget: Any | None = None,
+        role: str = "target",
     ) -> None:
         self.config = config
         self._owns_client = client is None
         self._client = client
         self._transport = transport
+        self._budget = budget
+        self._role = role
 
     @property
     def name(self) -> str:
@@ -179,6 +185,60 @@ class GenericHTTPTarget(BaseTarget):
         return json.dumps(extracted, ensure_ascii=False, default=str)
 
     @staticmethod
+    def _extract_usage(json_body: Any) -> Usage:
+        raw = get_path(json_body, "usage", default={})
+        if not isinstance(raw, dict):
+            return Usage()
+
+        def number(*keys: str) -> int:
+            for key in keys:
+                value = raw.get(key)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    return max(0, value)
+            return 0
+
+        return Usage(
+            input_tokens=number("prompt_tokens", "input_tokens"),
+            output_tokens=number("completion_tokens", "output_tokens"),
+            cached_input_tokens=number("cached_tokens", "cached_input_tokens"),
+            reasoning_tokens=number("reasoning_tokens"),
+        )
+
+    @staticmethod
+    def _extract_tool_calls(json_body: Any, path: str | None) -> list[ToolCall]:
+        """Parse OpenAI-style or flat tool-call objects from a response body."""
+
+        if not path:
+            return []
+        raw = get_path(json_body, path)
+        if not isinstance(raw, list):
+            return []
+        calls: list[ToolCall] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            function = item.get("function") if isinstance(item.get("function"), dict) else item
+            name = function.get("name") if isinstance(function, dict) else None
+            if not isinstance(name, str) or not name:
+                continue
+            arguments = function.get("arguments", {}) if isinstance(function, dict) else {}
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except ValueError:
+                    arguments = {"raw": arguments}
+            if not isinstance(arguments, dict):
+                arguments = {"value": arguments}
+            calls.append(
+                ToolCall(
+                    id=item.get("id") if isinstance(item.get("id"), str) else None,
+                    name=name,
+                    arguments=arguments,
+                )
+            )
+        return calls
+
+    @staticmethod
     def _retry_after(response: httpx.Response) -> float | None:
         raw = response.headers.get("retry-after")
         if not raw:
@@ -201,6 +261,8 @@ class GenericHTTPTarget(BaseTarget):
             [message.model_dump() for message in messages],
         )
         client = await self._get_client()
+        if self._budget is not None:
+            self._budget.check(0, 0, role=self._role)
 
         request_kwargs: dict[str, Any] = {}
         if effective.method in {"GET", "HEAD"}:
@@ -287,14 +349,20 @@ class GenericHTTPTarget(BaseTarget):
         if isinstance(json_body, dict) and isinstance(json_body.get("model"), str):
             model = json_body["model"]
 
+        usage = self._extract_usage(json_body)
+        if self._budget is not None:
+            self._budget.record(self._role, model or effective.provider_name, usage)
+
         return TargetResponse(
             text=self._extract_text(response, json_body, effective.response_path),
             json_body=json_body,
             status_code=response.status_code,
             provider=effective.provider_name,
             model=model,
+            usage=usage,
             latency_ms=latency_ms,
             request_id=response.headers.get("x-request-id"),
+            tool_calls=self._extract_tool_calls(json_body, effective.tool_calls_path),
             headers=self._safe_headers(response.headers),
         )
 

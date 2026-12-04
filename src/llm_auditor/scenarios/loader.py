@@ -6,6 +6,7 @@ Every failure is surfaced as a ``ConfigError`` that names the offending file.
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -185,10 +186,52 @@ def coverage(scenarios: Iterable[Scenario]) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def default_scenarios_root() -> Path:
+    """Find the shipped pack when a caller did not provide a path.
+
+    Precedence: ``KESTREL_SCENARIOS``, the working tree, the source checkout,
+    then the copy installed inside the wheel.  This keeps editable installs and
+    wheel installs on the same default pack.
+    """
+
+    env = os.environ.get("KESTREL_SCENARIOS")
+    candidates: list[Path] = []
+    if env:
+        candidates.append(Path(env))
+    candidates.extend(
+        [
+            Path.cwd() / "scenarios",
+            Path(__file__).resolve().parents[2] / "scenarios",
+        ]
+    )
+    try:
+        from importlib.resources import files
+
+        candidates.append(Path(str(files("llm_auditor") / "data" / "scenarios")))
+    except Exception:  # noqa: BLE001 - resource lookup is best-effort
+        pass
+
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return Path("scenarios")
+
+
+def resolve_scenarios_root(value: str | Path | None) -> Path:
+    """Return an explicit existing path, or the shipped default pack."""
+
+    if value is None:
+        return default_scenarios_root()
+    path = Path(value)
+    return path if path.exists() else default_scenarios_root()
+
+
 __all__ = [
     "OWASP_RE",
     "coverage",
+    "default_scenarios_root",
     "find_scenarios",
     "load_scenario",
     "load_scenarios",
+    "resolve_scenarios_root",
 ]

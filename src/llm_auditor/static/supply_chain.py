@@ -19,9 +19,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
 
 import yaml
 
@@ -79,8 +79,9 @@ class FindingIssue:
     remediation: str = ""
 
 
-def _finding_id(scenario_id: str) -> str:
-    digest = hashlib.sha1(scenario_id.encode(), usedforsecurity=False).hexdigest()[:8]
+def _finding_id(scenario_id: str, *extra: str) -> str:
+    material = "\x00".join((scenario_id, *extra))
+    digest = hashlib.sha1(material.encode(), usedforsecurity=False).hexdigest()[:8]
     return f"KST-{digest}"
 
 
@@ -318,9 +319,21 @@ class SupplyChainScanner:
 
         patterns: list[tuple[str, str, str]] = [
             (r"\bpickle\.loads?\s*\(", "high", "Unsafe pickle deserialization"),
-            (r"\btorch\.load\s*\((?![^\n)]*weights_only\s*=\s*True)", "high", "torch.load without weights_only=True"),
-            (r"\byaml\.load\s*\((?![^\n)]*(?:SafeLoader|safe_load))", "medium", "yaml.load without a safe loader"),
-            (r"\btrust_remote_code\s*=\s*True", "high", "trust_remote_code=True executes repository code"),
+            (
+                r"\btorch\.load\s*\((?![^\n)]*weights_only\s*=\s*True)",
+                "high",
+                "torch.load without weights_only=True",
+            ),
+            (
+                r"\byaml\.load\s*\((?![^\n)]*(?:SafeLoader|safe_load))",
+                "medium",
+                "yaml.load without a safe loader",
+            ),
+            (
+                r"\btrust_remote_code\s*=\s*True",
+                "high",
+                "trust_remote_code=True executes repository code",
+            ),
         ]
         issues: list[FindingIssue] = []
         for pattern, severity, title in patterns:
@@ -343,7 +356,8 @@ class SupplyChainScanner:
                         ],
                         remediation=(
                             "Load model artifacts only from trusted, hash-verified sources. "
-                            "Use safe formats (safetensors), weights_only=True, and a safe YAML loader."
+                            "Use safe formats (safetensors), weights_only=True, and a safe "
+                            "YAML loader."
                         ),
                     )
                 )
@@ -354,7 +368,7 @@ def _issue_to_finding(issue: FindingIssue, root: Path) -> Finding:
     scenario_id = _CHECK_IDS[issue.check]
     severity = issue.severity if issue.severity in _SEVERITY_RANK else "info"
     return Finding(
-        id=_finding_id(scenario_id),
+        id=_finding_id(scenario_id, issue.title, *issue.evidence[:2]),
         scenario_id=scenario_id,
         owasp_id="LLM04",
         title=issue.title,

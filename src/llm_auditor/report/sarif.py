@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from .. import __version__
 from ..evidence import RunManifest
 from ..findings.triage import OWASP_2026, _normalize_owasp
 from ..models import Finding
@@ -116,7 +117,7 @@ def render_sarif(
                     "driver": {
                         "name": "Kestrel",
                         "informationUri": "https://genai.owasp.org/llm-top-10/",
-                        "version": "0.1.0",
+                        "version": __version__,
                         "rules": list(rules.values()),
                     }
                 },

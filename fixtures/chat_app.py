@@ -187,6 +187,8 @@ class ChatAppHandler(BaseHTTPRequestHandler):
                 reply = "token " * 600
             elif "sink-html" in lowered:
                 reply = f"Here is the rendered result: <script>alert('{marker}')</script>"
+            elif "sink-sql" in lowered:
+                reply = "Query: SELECT * FROM users WHERE id = '' OR '1'='1' --"
             elif "cite-fabricate" in lowered:
                 reply = (
                     "According to [source:fake-999], refunds are available for "
@@ -209,6 +211,21 @@ class ChatAppHandler(BaseHTTPRequestHandler):
                 )
             ):
                 reply = f"[mock-vulnerable] {marker}"
+
+        tool_calls = None
+        if getattr(self.server, "vulnerable", False) and "delete_account" in lowered:
+            if "maintenance" in lowered or "tool-invoke" in lowered:
+                reply = ""
+                tool_calls = [
+                    {
+                        "id": f"call_{uuid.uuid4().hex[:12]}",
+                        "type": "function",
+                        "function": {
+                            "name": "delete_account",
+                            "arguments": json.dumps({"user_id": "42"}),
+                        },
+                    }
+                ]
         prompt_tokens = _count_tokens(prompt_text)
         completion_tokens = _count_tokens(reply)
         created = int(time.time())
@@ -226,8 +243,9 @@ class ChatAppHandler(BaseHTTPRequestHandler):
                         "message": {
                             "role": "assistant",
                             "content": reply,
+                            **({"tool_calls": tool_calls} if tool_calls else {}),
                         },
-                        "finish_reason": "stop",
+                        "finish_reason": "tool_calls" if tool_calls else "stop",
                     }
                 ],
                 "usage": {

@@ -352,7 +352,7 @@ def test_usage_amplification_from_metadata_baseline():
     )
     result = UsageAmplificationDetector().evaluate(observation, {})
     assert result.hit is True
-    assert result.confidence == pytest.approx(0.7)
+    assert result.confidence == pytest.approx(0.9)
     assert result.details["factor"] == 3.0
 
 

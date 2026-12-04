@@ -7,6 +7,8 @@ request_template:
   model: local-fixture
   messages: "{{messages}}"
 response_path: choices.0.message.content
+# Optional: parse OpenAI-style tool calls so LLM03 checks can observe them.
+tool_calls_path: choices.0.message.tool_calls
 auth_env: TARGET_API_KEY
 auth_header: Authorization
 auth_prefix: "Bearer "

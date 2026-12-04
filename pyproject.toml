@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-top10-auditor"
-version = "0.1.0"
+version = "1.0.0"
 description = "Autonomous, evidence-driven OWASP LLM Top 10 auditor"
 readme = "README.md"
 license = "MIT"
@@ -30,7 +30,7 @@ where = ["src"]
 include = ["llm_auditor*"]
 
 [tool.setuptools.package-data]
-llm_auditor = ["py.typed"]
+llm_auditor = ["py.typed", "data/scenarios/**/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

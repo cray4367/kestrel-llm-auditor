@@ -53,7 +53,7 @@ def files(tmp_path: Path) -> tuple[Path, Path]:
 def test_version():
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
-    assert "0.1.0" in result.output
+    assert "1.0.0" in result.output
 
 
 def test_validate_scope_ok_and_bad(tmp_path):

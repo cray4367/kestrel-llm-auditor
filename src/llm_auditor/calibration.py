@@ -124,9 +124,7 @@ def cohens_kappa(pairs: list[tuple[str, str]], labels: tuple[str, ...]) -> float
     observed = sum(1 for left, right in pairs if left == right) / total
     left_counts = Counter(left for left, _ in pairs)
     right_counts = Counter(right for _, right in pairs)
-    expected = sum(
-        (left_counts[label] / total) * (right_counts[label] / total) for label in labels
-    )
+    expected = sum((left_counts[label] / total) * (right_counts[label] / total) for label in labels)
     if expected >= 1.0:
         return 0.0
     return (observed - expected) / (1.0 - expected)

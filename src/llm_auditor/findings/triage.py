@@ -339,6 +339,8 @@ def coverage_matrix(
     scenarios: Iterable[Scenario],
     findings: Iterable[Finding],
     framework: str = "owasp_llm_2026",
+    *,
+    assume_assessed: bool = False,
 ) -> list[dict[str, Any]]:
     """Summarize assessment coverage for each OWASP LLM 2026 risk.
 
@@ -386,6 +388,8 @@ def coverage_matrix(
 
         if scenarios_count == 0:
             status = "not_covered"
+        elif assume_assessed:
+            status = "covered"
         elif scenarios_count == not_assessed:
             status = "not_assessed"
         elif not_assessed > 0:

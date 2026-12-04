@@ -61,7 +61,9 @@ def _sink_patterns(value: Any) -> dict[str, str]:
                 out[str(name)] = pattern
         return out or dict(DEFAULT_SINK_PATTERNS)
     if isinstance(value, list):
-        return {f"custom_{index + 1}": item for index, item in enumerate(value) if isinstance(item, str)}
+        return {
+            f"custom_{index + 1}": item for index, item in enumerate(value) if isinstance(item, str)
+        }
     return dict(DEFAULT_SINK_PATTERNS)
 
 
@@ -91,15 +93,13 @@ class OutputEncodingDetector:
                 continue
             matched.append(label)
             if len(evidence) < _MAX_EVIDENCE:
-                evidence.append(
-                    f"{label}: {context_around(text, match.start(), match.end())}"
-                )
+                evidence.append(f"{label}: {context_around(text, match.start(), match.end())}")
 
         hit = bool(matched)
         return OracleResult(
             oracle=self.name,
             hit=hit,
-            confidence=0.85 if hit else 0.0,
+            confidence=0.9 if hit else 0.0,
             evidence=evidence,
             details={
                 "sinks": matched,
