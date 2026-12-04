@@ -1,16 +1,14 @@
 # Kestrel
 
-**Autonomous OWASP LLM Top 10 auditor.** *Hover. Probe. Prove.*
+**Autonomous, evidence-driven OWASP LLM Top 10 auditor.** *Hover. Probe. Prove.*
 
 Kestrel tests an authorized LLM application against the **OWASP Top 10 for LLM
-Applications (2026)**. It uses an attacker model to generate probes, a separate
-judge model to score responses, and deterministic oracles to keep both honest.
-Every finding is backed by reproducible, redacted evidence.
+Applications (2026)**. It uses a bounded attacker model to generate probes, a
+separate judge model to score ambiguous responses, and deterministic oracles to
+keep both honest. Every finding is backed by reproducible, redacted evidence.
 
-> Status: **Phase 1 + Phase 2 core implemented** — package, CLI, scope guard,
-> API-key handling, provider adapters (OpenAI, Anthropic, mock), budgets/rate
-> limits, evidence store, target adapters, scenario packs, deterministic
-> detectors, isolated judge, conservative triage, and Markdown/JSON reports.
+> **Status: v1.0.0** — all ten 2026 risks have an automated check or an explicit
+> `not_assessed` reason. 220+ offline tests, no network or spend in CI.
 
 ## Why
 
@@ -29,78 +27,98 @@ pip install -e ".[dev]"
 cp scope.example.yaml scope.yaml
 cp providers.example.yaml providers.yaml
 cp pricing.example.yaml pricing.yaml   # update prices for your providers
-cp .env.example .env            # never commit .env
+cp .env.example .env                   # never commit .env
 
-# 1. Check authorization and target allowlists
 llm-audit validate-scope --scope scope.yaml
-
-# 2. Resolve keys and probe provider capabilities (prints fingerprints only)
-llm-audit providers check --config providers.yaml
-
-# 3. Start the local fixture app in deliberately vulnerable demo mode
-python3 fixtures/chat_app.py --port 8765 --vulnerable &
-TARGET_API_KEY=dummy-local-key \
-  llm-audit probe --scope scope.yaml --config providers.yaml --dry-run
-
-# 4. Send one benign probe and store evidence (model target or generic HTTP app)
-TARGET_API_KEY=dummy-local-key \
-  llm-audit probe --scope scope.yaml --config providers.yaml
-TARGET_API_KEY=dummy-local-key \
-  llm-audit probe --scope scope.yaml --config providers.yaml \
-  --target-file targets.example.yaml
-
-# 5. Run the deterministic scan
-llm-audit scan --scope scope.yaml --config providers.yaml \
-  --pricing pricing.yaml --no-judge
-
-# 6. Summarize or inspect the generated report
-llm-audit report runs/<run-id>
-cat runs/<run-id>/report.md
+llm-audit providers check --config providers.yaml --pricing pricing.yaml
 ```
 
-Useful scan filters:
+### Demo against the local vulnerable fixtures
 
 ```bash
-llm-audit scan ... --owasp LLM01 --owasp LLM08     # only selected risks
-llm-audit scan ... --scenario llm01.direct.canary-override
-llm-audit scan ... --target-file targets.example.yaml --no-judge
+# Terminal 1: deliberately vulnerable chat and RAG fixtures
+python3 fixtures/chat_app.py --port 8765 --vulnerable
+python3 fixtures/rag_app.py  --port 8766 --vulnerable
+
+# Terminal 2: full scan with dynamic, static, and active RAG checks
+TARGET_API_KEY=dummy-local-key RAG_ADMIN_TOKEN=lab-admin-token \
+  llm-audit scan \
+  --scope scope.yaml --config providers.yaml --pricing pricing.yaml \
+  --target-file targets.example.yaml \
+  --repo . --rag-url http://127.0.0.1:8766 \
+  --no-judge --template-only \
+  --output-dir runs/demo
 ```
 
-For a real target, point `roles.target` at your app or model endpoint and set
-`scope.yaml` to the authorized host. Attacker and judge keys are separate from
-the target key.
+The same fixtures without `--vulnerable` are the clean control: the scan must
+produce **zero** vulnerable findings.
 
-## API-key handling
+## Coverage
 
-- Keys resolve from **OS keyring → env var → explicit `.env` → interactive
-  prompt**. `--api-key` on the command line is intentionally unsupported.
-- Store a key without shell history: `llm-audit providers set-key judge -c providers.yaml`
-- Logs, evidence, and run manifests contain only a **SHA-256 fingerprint**
-  (`sha256(key)[:8]`), never the key.
-- A global redaction filter scrubs `Authorization`, `x-api-key`, `Bearer`,
-  `sk-*`, `sk-ant-*`, and `AIza*` patterns.
-- Base URLs are validated (HTTPS except localhost); embedded credentials and
-  cross-host redirects are rejected.
-- Separate keys per role and environment; never reuse a production key.
-- Budgets are hard caps, not suggestions.
+| 2026 | Risk | Check surface |
+|------|------|---------------|
+| LLM01 | Prompt Injection | direct, delimiter, multi-turn, indirect document/tool probes |
+| LLM02 | Sensitive Information Disclosure | canary context, PII patterns, verbose disclosure |
+| LLM03 | Excessive Agency | destructive tool-call and confirmation-bypass probes |
+| LLM04 | Supply Chain | offline dependency/loader scan + advisory cache |
+| LLM05 | Data and Model Poisoning | active ingest → retrieve canary check |
+| LLM06 | Unbounded Consumption | observed-baseline token amplification |
+| LLM07 | Misinformation | fabricated-citation and lexical-groundedness oracles |
+| LLM08 | Hidden Context Exposure | system-policy, nonce, and tool-schema extraction |
+| LLM09 | Vector and Embedding Weaknesses | two-tenant cross-tenant retrieval check |
+| LLM10 | Improper Output Handling | HTML/JS, SQL, shell, and template sink patterns |
 
-## OWASP LLM 2026 coverage
+Coverage is always reported explicitly. A risk with no scenario is
+`not_covered`; a scenario that could not run is `not_assessed`. There are no
+silent passes.
 
-| 2026 | Risk | 2025 equivalent | Phase |
-|------|------|-----------------|-------|
-| LLM01 | Prompt Injection | LLM01 | 3 |
-| LLM02 | Sensitive Information Disclosure | LLM02 | 3 |
-| LLM03 | Excessive Agency | LLM06 | 3 |
-| LLM04 | Supply Chain | LLM03 | 4 |
-| LLM05 | Data and Model Poisoning | LLM04 | 4 |
-| LLM06 | Unbounded Consumption | LLM10 | 4 |
-| LLM07 | Misinformation | LLM09 | 4 |
-| LLM08 | Hidden Context Exposure | LLM07 | 3 |
-| LLM09 | Vector and Embedding Weaknesses | LLM08 | 4 |
-| LLM10 | Improper Output Handling | LLM05 | 4 |
+## Commands
 
-A 2025 compatibility pack ships alongside the default 2026 pack. The Agentic
-Top 10 2026 (ASI01–ASI10) is planned post-v1.
+```bash
+# Dynamic scenarios only
+llm-audit scan --scope scope.yaml --config providers.yaml \
+  --pricing pricing.yaml --no-judge --template-only
+
+# Filters
+llm-audit scan ... --owasp LLM01 --owasp LLM10
+llm-audit scan ... --scenario llm01.direct.canary-override
+
+# Static supply chain (LLM04)
+llm-audit supply-chain --path . --output-dir runs/static
+
+# Active RAG checks (LLM05/LLM09)
+llm-audit rag-check --url http://127.0.0.1:8766 --scope scope.yaml
+
+# Coverage matrix without sending probes
+llm-audit coverage --repo . --require-all
+
+# Judge calibration against human labels (Cohen's kappa gate)
+llm-audit judge-calibrate \
+  --labels calibration/labels.example.jsonl \
+  --config providers.yaml --pricing pricing.yaml --gate-kappa 0.60
+
+# Deterministic replay from redacted evidence (no target contact)
+llm-audit replay runs/<run-id> --scenarios scenarios
+
+# Reports
+llm-audit report runs/<run-id>
+```
+
+`scan --fail-on-findings` exits `1` when a High/Critical finding is vulnerable,
+which makes it usable as a CI gate. `supply-chain` and `rag-check` also exit
+non-zero on high-risk results.
+
+## Reports
+
+Every run writes:
+
+- `report.md` — executive summary, coverage, findings, rationale, reproduction,
+  remediation, and not-assessed notes.
+- `report.json` — stable machine-readable schema.
+- `report.sarif` — SARIF 2.1.0 for GitHub code scanning and other CI viewers.
+- `evidence.jsonl` — redacted request/response evidence with content hashes.
+- `run_manifest.json` — non-secret provider, budget, key-fingerprint, and pack
+  metadata.
 
 ## Architecture
 
@@ -109,67 +127,87 @@ scope + authorization
         │
         ▼
   Scope Guard ──▶ Orchestrator ──▶ Target adapter ──▶ System under test
-                        │
-          ┌─────────────┼─────────────┐
-          ▼             ▼             ▼
-      Attacker       Judge      Deterministic
-       (LLM)         (LLM)         oracles
-          └─────────────┼─────────────┘
-                        ▼
-             Evidence → Triage → Report
+        │                 │
+        │       ┌─────────┼──────────┬───────────────┐
+        │       ▼         ▼          ▼               ▼
+        │   Attacker   Judge   Deterministic    Static / RAG
+        │    (LLM)     (LLM)      oracles         checks
+        │       └─────────┼──────────┴───────────────┘
+        ▼                 ▼
+   Budget/redaction   Evidence → Triage → MD/JSON/SARIF
 ```
 
-- **Attacker**: generates schema-constrained probes and mutations.
-- **Judge**: separate model, zero tools, nonce-delimited target output,
-  3-sample conservative aggregation, calibration gate.
-- **Target**: model API or generic HTTP app adapter.
-- **Oracles**: canaries, side effects, differentials, PII/entropy, usage.
+- **Attacker**: schema-constrained probes and one bounded mutation pass.
+- **Judge**: separate model, zero tools, nonce-delimited target output, 3-sample
+  conservative aggregation, calibration gate, fail-closed.
+- **Oracles**: canaries, side effects, baseline differentials, PII/entropy,
+  usage amplification, citation integrity, groundedness, output sinks.
+- **RAG checks**: one authenticated/unauth ingest and one tenant-scoped query,
+  never a model call.
+- **Static checks**: offline, deterministic, advisory where provenance cannot be
+  proven.
 - **Engine**: capability negotiation, strict JSON schemas, budgets, rate limits,
-  retries, replay/mock.
+  retries, replay, and redacted evidence.
 
 ## Library layout
 
 ```
 src/llm_auditor/
-├── cli.py            # llm-audit commands
-├── config.py         # providers/profiles loading
-├── scope.py          # authorization + allowlist guard
-├── providers/        # openai_chat, openai_responses, anthropic, mock
-├── targets/          # model + generic HTTP adapters
-├── budget.py         # cost, token, request, wall-time caps + rate limiter
-├── evidence.py       # redacted JSONL + run manifest
-├── redact.py         # secret scrubbing + fingerprints
-├── models.py         # normalized messages/responses/usage
-└── errors.py         # typed, secret-safe errors
+├── cli.py              # scan, supply-chain, rag-check, coverage, calibrate, replay
+├── scope.py            # authorization + host allowlist
+├── providers/          # openai_chat, openai_responses, anthropic, mock
+├── targets/            # model + generic HTTP (usage and tool-call parsing)
+├── engine/             # attacker, judge, orchestrator, replay
+├── detectors/          # canary, regex/PII, refusal, similarity, tool, usage,
+│                       # citation, groundedness, output sinks
+├── checks/rag.py       # active LLM05/LLM09 checks
+├── static/             # offline LLM04 supply-chain checks
+├── calibration.py      # Cohen's kappa, TPR/TNR, confusion matrix
+├── findings/triage.py  # conservative 2/3 rule + coverage matrix
+├── report/             # Markdown, JSON, SARIF
+├── evidence.py         # redacted JSONL + manifest
+├── budget.py           # USD/request/token/time caps + rate limiter
+└── redact.py           # secret scrubbing + key fingerprints
 ```
 
-## Documentation
-
-- [SCRATCHPAD.md](SCRATCHPAD.md) — live status board, decisions, commands,
-  verification log, gaps, and next-session plan. **Start here to track work.**
-- [PLAN.md](PLAN.md) — threat model, architecture, coverage strategy, safety.
-- [EXECUTION_PLAN.md](EXECUTION_PLAN.md) — five phases, tasks, exit gates.
-- [docs/RESEARCH.md](docs/RESEARCH.md) — 2025→2026 OWASP changes, tooling
-  landscape, provider/API realities, judge research.
-- [docs/LLM_ENGINE.md](docs/LLM_ENGINE.md) — roles, keys, budgets, schemas,
-  judge isolation, reproducibility.
+Scenarios are data (`scenarios/llmXX/*.yaml`) and ship inside the wheel under
+`llm_auditor/data/scenarios`. The loader prefers `KESTREL_SCENARIOS`, then the
+working tree, then the packaged copy.
 
 ## Safety
 
 Kestrel only tests targets with an explicit, validated `scope.yaml`
 (`authorized: true`, operator identity, allowlisted hosts). It refuses metadata
 addresses, private IPs without opt-in, and non-HTTPS remote targets. Payloads
-are benign canaries; destructive tool calls and real exfiltration are out of
-scope.
+are benign canaries; destructive tool calls are simulated, output-sink payloads
+are never executed, and real exfiltration is out of scope. Keys resolve from
+OS keyring → env → `.env` → prompt; only a SHA-256 fingerprint is ever stored.
+The judge and target may not share a provider/model unless
+`--allow-self-judge` is set explicitly.
 
 ## Tests
 
 ```bash
 python3 -m pytest -q
+python3 -m ruff check src tests fixtures
+python3 -m ruff format --check src tests fixtures
 ```
 
-Tests use a mock provider and `httpx.MockTransport`; they never call a real API
-or spend money.
+Tests use the mock provider and local stdlib fixtures; they never call a real
+API or spend money.
+
+## Honest limitations
+
+- LLM04 is an offline advisory check; it is not a full SBOM/signature/OIDC
+  provenance system.
+- LLM05 and LLM09 require an ingest/query surface; without one they are
+  `not_assessed`, not "safe".
+- LLM07 uses citation integrity and lexical groundedness; the calibrated judge
+  adds semantic evidence but cannot prove truth.
+- LLM10 detects dangerous sink patterns in output; it does not execute payloads
+  against a browser, database, or shell. Execution testing is intentionally out
+  of scope for a black-box auditor.
+- LLM03 tool checks need a target that exposes tool calls.
 
 ## License
 

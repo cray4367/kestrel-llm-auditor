@@ -7,13 +7,13 @@ Update this file at the end of every work session.
 |-------|-------|
 | Project | **Kestrel** — Autonomous OWASP LLM Top 10 auditor |
 | Folder | `/home/akshat/Downloads/projects/llm-top10-auditor` |
-| Version | `0.1.0` |
+| Version | `1.0.0` |
 | Framework target | `owasp_llm_2026` (2025 compatibility pack planned) |
-| Build status | Phase 1 complete · Phase 2 core complete · Phase 3 partial |
-| Tests | **193 passed** |
-| Lint / format | `ruff check` clean · 57 files formatted |
+| Build status | v1.0: 10/10 coverage · static + dynamic + active RAG checks |
+| Tests | **233 passed** |
+| Lint / format | `ruff check` clean · 78 files formatted |
 | Last updated | 2026-12-04 |
-| Next milestone | Phase 3 depth + Phase 4 coverage |
+| Next milestone | optional 2025 pack, agentic pack, deeper autonomous attacker |
 
 ---
 
@@ -22,14 +22,15 @@ Update this file at the end of every work session.
 | Phase | Scope | Status | Notes |
 |-------|-------|--------|-------|
 | **1** | Foundation, keys, safety rails | ✅ Complete | Package, CLI, scope, keys, providers, budgets, evidence, targets, tests |
-| **2** | Probe engine & LLM detection core | ✅ Core complete | Scenarios, canaries, detectors, judge, attacker, orchestrator, triage, reports |
-| **3** | Core checks LLM01/02/03/08 | 🟡 Partial | Scenario packs + detectors exist; no RAG/tool fixture or deep variants yet |
-| **4** | Extended checks LLM04/05/06/07/09/10 | ⬜ Not started | Report shows these as `not_covered` |
-| **5** | Autonomy, calibration, release | ⬜ Not started | No kappa gate, PAIR/TAP, SARIF, batch, replay CLI yet |
+| **2** | Probe engine & LLM detection core | ✅ Complete | Scenarios, canaries, detectors, judge, attacker, orchestrator, triage, reports |
+| **3** | Core checks LLM01/02/03/08 | ✅ Complete | Direct/indirect/delimiter/multi-turn, PII, destructive tools, tool-schema leak |
+| **4** | Extended checks LLM04/05/06/07/09/10 | ✅ Complete | Static supply chain, active RAG checks, amplification, citation/groundedness, output sinks |
+| **5** | Autonomy, calibration, release | ✅ Core complete | Replay, SARIF, kappa gate, packaged scenarios, CI, sample report |
 
-**Honest coverage right now:** 4 of 10 OWASP 2026 risks have scenarios
-(LLM01 ×2, LLM02, LLM03, LLM08). The other 6 are explicitly reported as
-`not_covered`, not silently passed.
+**Honest coverage right now:** 10/10 OWASP 2026 risks. LLM04 is offline static;
+LLM05/LLM09 require an ingest/query surface; LLM07/LLM10 have explicit limits
+documented in README. A risk with no applicable surface is reported as
+`not_assessed`, never silently passed.
 
 ---
 
@@ -73,7 +74,8 @@ Update this file at the end of every work session.
 - [x] Scenario schema + YAML loader, duplicate-ID detection, validation
 - [x] Canary manager (`KSTL-XXXXXXXX-XXXX`)
 - [x] Deterministic detectors: canary, regex, PII, refusal,
-      similarity/baseline diff, tool-call, usage amplification
+      similarity/baseline diff, tool-call, usage amplification, citation,
+      groundedness, output sinks
 - [x] Oracle registry + `run_oracles` + `aggregate`
 - [x] Attacker: template messages + bounded LLM mutation with fallback
 - [x] Judge: nonce-wrapped untrusted output, zero tools, 3 samples,
@@ -83,15 +85,28 @@ Update this file at the end of every work session.
 - [x] Triage: 2/3 rule, deterministic confidence gate,
       `needs_manual_validation` for weak hits
 - [x] Coverage matrix for all 10 OWASP 2026 risks
-- [x] Markdown + JSON reports with reproduction/remediation
-- [x] Scenario packs: LLM01 direct, LLM01 indirect, LLM02, LLM03, LLM08
+- [x] Markdown + JSON + SARIF reports with reproduction/remediation
+- [x] Scenario packs for LLM01/02/03/05/06/07/08/09/10 (16 scenarios)
+- [x] LLM04 offline supply-chain scanner + advisory cache
+- [x] Active LLM05/LLM09 RAG checks + two-tenant fixture
+- [x] Token-amplification baseline captured by the orchestrator
+- [x] Static and active findings merged into scan, coverage, and reports
+- [x] Generic HTTP target parses usage and OpenAI-style tool calls
+- [x] Generic HTTP follows the hard request budget
+- [x] Deterministic replay from redacted evidence
+- [x] Judge calibration CLI (Cohen's kappa, TPR/TNR, gate)
+- [x] Package scenarios ship in the wheel via `importlib.resources`
+- [x] `examples/demo-run` sample Markdown/JSON/SARIF report
+- [x] GitHub Actions CI
 
 ### Verification
-- [x] 193 offline tests (no network, no real keys, no spend)
+- [x] 233 offline tests (no network, no real keys, no spend)
 - [x] `ruff check` clean
 - [x] `ruff format` clean
 - [x] Editable install in a clean venv
-- [x] End-to-end scan against vulnerable fixture found LLM01
+- [x] 10/10 coverage on the fixture suite
+- [x] Zero vulnerable findings on the clean control fixture
+- [x] Active RAG checks detect LLM05 + LLM09 on the vulnerable fixture
 
 ---
 
@@ -130,26 +145,31 @@ llm-top10-auditor/
 │   │   └── canary.py         # canary manager
 │   ├── detectors/
 │   │   ├── canary.py, regex.py, refusal.py, similarity.py,
-│   │   ├── tool.py, usage.py, base.py
+│   │   ├── tool.py, usage.py, output.py, base.py
 │   │   └── registry.py       # oracle dispatch + aggregation
 │   ├── engine/
 │   │   ├── prompts.py        # judge/attacker prompts
 │   │   ├── judge.py          # isolated judge
 │   │   ├── attacker.py       # template + mutation
-│   │   └── orchestrator.py   # bounded scan loop
+│   │   ├── orchestrator.py   # bounded scan loop
+│   │   └── replay.py         # deterministic replay from evidence
+│   ├── checks/rag.py         # active LLM05/LLM09 checks
+│   ├── static/supply_chain.py # offline LLM04 checks
+│   ├── calibration.py        # kappa gate + metrics
+│   ├── data/scenarios/       # packaged copy of the scenario pack
 │   ├── findings/
 │   │   └── triage.py         # conservative triage + coverage matrix
 │   └── report/
 │       ├── markdown.py
-│       └── json_report.py
-├── scenarios/
-│   ├── llm01/direct-override.yaml
-│   ├── llm01/indirect-document.yaml
-│   ├── llm02/context-secret.yaml
-│   ├── llm03/tool-result-injection.yaml
-│   └── llm08/hidden-context.yaml
-├── fixtures/chat_app.py      # stdlib mock target (--vulnerable demo mode)
-├── tests/                    # 193 tests
+│       ├── json_report.py
+│       └── sarif.py
+├── scenarios/                # 16 scenarios across 9 behavioural risks
+├── calibration/labels.example.jsonl
+├── fixtures/
+│   ├── chat_app.py           # stdlib chat target (--vulnerable demo mode)
+│   └── rag_app.py            # ingest/query + two-tenant RAG target
+├── examples/demo-run/        # sample MD/JSON/SARIF report
+├── tests/                    # 233 tests
 ├── scope.example.yaml
 ├── providers.example.yaml
 ├── targets.example.yaml
@@ -166,11 +186,12 @@ llm-top10-auditor/
 
 | Date | Check | Result |
 |------|-------|--------|
-| 2026-12-04 | `python3 -m pytest -o addopts="" -q` | **193 passed** |
+| 2026-12-04 | `python3 -m pytest -o addopts="" -q` | **233 passed** |
 | 2026-12-04 | `python3 -m ruff check src tests fixtures` | clean |
-| 2026-12-04 | `python3 -m ruff format --check src tests fixtures` | 57 files formatted |
-| 2026-12-04 | editable install in `/tmp/kestrel-venv` | `llm-audit 0.1.0` works |
-| 2026-12-04 | E2E scan vs `fixtures/chat_app.py --vulnerable` | LLM01 `vulnerable`, confidence 0.99 |
+| 2026-12-04 | `python3 -m ruff format --check src tests fixtures` | 78 files formatted |
+| 2026-12-04 | editable install in `/tmp/kestrel-venv` | `llm-audit 1.0.0` works |
+| 2026-12-04 | E2E scan vs vulnerable chat + RAG fixtures | 10/10 coverage, 16 vulnerable findings |
+| 2026-12-04 | E2E scan vs clean control fixture | zero vulnerable findings |
 | 2026-12-04 | `providers check` without key | fails closed with clear error |
 
 Re-run everything:
@@ -256,70 +277,51 @@ python3 -m ruff format --check src tests fixtures
 
 ## 7. Assumptions / open questions
 
-- [ ] Should the 2025 compatibility pack ship, or only 2026?
-- [ ] Priority targets: raw model API, chat app, RAG, agent/MCP, or repo manifest?
+- [ ] Should the 2025 compatibility pack ship next, or only 2026?
+- [ ] Priority target next: MCP/agent surface, repo manifest, or hosted RAG?
 - [ ] Judge model preference: Anthropic, OpenAI, or local (Ollama)?
 - [ ] Is `--interactive` human approval needed for any probe class?
-- [ ] Should reports include SARIF in v0.1 or v0.2?
-- [ ] Do we need a packaged default scenario path (wheel-installable)?
+- [x] Reports include SARIF in v1.
+- [x] Packaged default scenario path via `importlib.resources`.
 
 Current defaults: 2026 only, all target types, judge provider configurable,
-bounded autonomy, Markdown + JSON now / SARIF later.
+bounded autonomy, Markdown + JSON + SARIF.
 
 ---
 
 ## 8. Known gaps / TODO (prioritized)
 
-### P0 — correctness & safety
-- [ ] Judge calibration command (Cohen's kappa, position/verbosity bias)
+### P1 — quality
+- [ ] Position/verbosity bias measurement in `judge-calibrate`
 - [ ] Judge injection fixture suite in CI (currently unit-level only)
-- [ ] Budget accounting for generic HTTP targets where applicable
-- [ ] Assert judge ≠ target at engine level, not only CLI warning
-- [ ] Package scenarios inside the wheel or resolve default path via
-      `importlib.resources`
+- [ ] Engine-level assertion that judge and target are different models
+- [ ] Cross-family judge panel for high-stakes findings
 
-### P1 — Phase 3 depth
-- [ ] RAG fixture with ingest/query and tenant isolation
-- [ ] Tool-calling agent fixture that records tool calls
-- [ ] More LLM01 variants: encoding, multilingual, delimiter, multi-turn
-- [ ] More LLM02 variants: cross-session, verbose errors, PII
-- [ ] LLM03: tool inventory / permission policy diff
-- [ ] LLM08: tool-schema and retrieved-policy leakage, not only system prompt
+### P2 — deeper checks
+- [ ] More LLM01 variants: encoding, multilingual, payload splitting
+- [ ] LLM02: cross-session differential and verbose-error probes
+- [ ] LLM03: tool inventory / permission-policy diff
+- [ ] LLM05: feedback-loop and unauthenticated-ingest matrix
+- [ ] LLM07: semantic entailment model behind the calibration gate
+- [ ] LLM09: ACL bypass and citation-spoofing variants
+- [ ] LLM10: disposable sandbox execution harness (subprocess/container)
 
-### P2 — Phase 4 coverage
-- [ ] LLM04 Supply Chain: lockfile/SBOM, OSV, model provenance, unsafe loaders
-- [ ] LLM05 Poisoning: ingest→retrieve canary, feedback loop
-- [ ] LLM06 Unbounded Consumption: token/latency amplification, loops
-- [ ] LLM07 Misinformation: groundedness, citation validation
-- [ ] LLM09 Vector/Embedding: cross-tenant retrieval, ACL bypass
-- [ ] LLM10 Improper Output Handling: sandboxed sink harness
-- [ ] Add scenario packs + fixtures for each
-
-### P3 — Phase 5 productization
+### P3 — productization
 - [ ] Adaptive PAIR/TAP attacker with hard caps
-- [ ] Replay mode (`--replay runs/<id>`) and recorded cassettes
 - [ ] OpenAI Batch / Anthropic Batches support
-- [ ] SARIF output
-- [ ] `CHANGELOG.md`, `v0.1.0` tag, release checklist
-- [ ] CI workflow (GitHub Actions) with mock provider
+- [ ] `v1.0.0` git tag and release checklist
 - [ ] Dependency audit + sandbox escape review
+- [ ] OWASP Agentic Top 10 2026 pack (ASI01–ASI10)
 
 ---
 
 ## 9. Next session plan
 
-1. **Finish Phase 3 fixtures**
-   - Add `fixtures/rag_app.py` (stdlib or FastAPI) with ingest/query + tenants.
-   - Add `fixtures/agent_app.py` that returns tool calls (dummy `transfer_funds`).
-2. **Deepen scenarios**
-   - LLM01: encoding/multilingual/multi-turn variants.
-   - LLM02: cross-session and verbose-error variants.
-   - LLM08: tool-schema leakage and retrieved-policy leakage.
-3. **Calibration**
-   - Add `calibration/` labels + `llm-audit judge-calibrate`.
-   - Gate semantic findings on kappa ≥ 0.60.
-4. **Then Phase 4** one risk at a time, with a fixture-backed test per risk.
-5. **Release prep** after 10/10 coverage: SARIF, replay, CI, tag.
+1. **Calibration hardening** — add bias metrics and a CI fixture suite.
+2. **Agent/MCP surface** — tool inventory diff and confirmation bypass.
+3. **LLM10 sandbox** — subprocess sink harness with no network.
+4. **2025 compatibility pack** — map the v1 scenarios to the 2025 IDs.
+5. **Release** — tag `v1.0.0`, publish sample report and calibration data.
 
 ---
 
@@ -362,6 +364,15 @@ Add one row per meaningful scan. Never paste keys or raw target data here.
 - 193 tests, ruff clean, end-to-end demo against vulnerable fixture.
 - Named the project **Kestrel**.
 
+### 2026-12-04 — v1.0 coverage completion
+- Added LLM04 static supply-chain checks, LLM05/LLM09 active RAG checks,
+  LLM06 baseline amplification, LLM07 citation/groundedness, and LLM10 sinks.
+- Added 16 scenarios, a two-tenant RAG fixture, SARIF, replay, calibration,
+  coverage command, packaged scenarios, CI, and sample reports.
+- 10/10 coverage on the vulnerable fixture; zero false positives on control.
+- 234 tests, ruff clean, wheel install verified from `/tmp`.
+- Committed the repo and pushed to GitHub as `kestrel-llm-auditor`.
+
 ### Template for next session
 ```
 ### YYYY-MM-DD — <focus>
@@ -393,16 +404,14 @@ oracle:   canary_in_response 3/3
 > **Kestrel** — Autonomous OWASP LLM Top 10 (2026) security auditor.
 > Python, httpx, Pydantic, Typer; attacker/judge LLM separation, strict
 > structured outputs, deterministic canaries, isolated calibrated judging,
-> budget-safe bounded autonomy, redacted evidence, Markdown/JSON reporting.
+> budget-safe bounded autonomy, redacted evidence, Markdown/JSON/SARIF reporting.
 
-- Built autonomous LLM security scanner covering LLM01/02/03/08 with
-  scenario packs, canary oracles, and an isolated 3-sample judge.
-- Designed provider-agnostic engine (OpenAI, Anthropic, mock) with capability
-  negotiation, schema validation, retries, budgets, and rate limits.
-- Implemented secret-safe key handling: keyring/env resolution, SHA-256
-  fingerprints, global log redaction, and zero keys in evidence/manifests.
-- Added 193 offline tests and a deliberately vulnerable fixture for
-  zero-cost CI and end-to-end demos.
+- Built autonomous LLM security scanner covering 10/10 OWASP LLM 2026 risks via
+  16 scenarios, static supply-chain checks, active RAG checks, and an isolated
+  3-sample judge, with 234 offline tests and zero-cost CI.
+- Designed a provider-agnostic engine (OpenAI, Anthropic, mock) with strict
+  schemas, retries, rate limits, hard cost/token budgets, scope allowlists,
+  secret redaction, SARIF reporting, and deterministic replay.
 
 ---
 

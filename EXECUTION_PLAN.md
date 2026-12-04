@@ -1,8 +1,9 @@
 # EXECUTION PLAN — LLM Top 10 Auditor
 
-> **Build status (2026-12-03):** Phase 1 complete and Phase 2 core complete.
-> 192 offline tests pass (`python3 -m pytest -q`). The scanner runs scenario
-> packs end-to-end against a deliberately vulnerable local fixture.
+> **Build status (2026-12-04):** v1.0 complete. All ten OWASP LLM 2026 risks
+> have an automated check or an explicit not-assessed reason. 233 offline tests
+> pass; the scanner runs dynamic, static, and active RAG checks end-to-end
+> against deliberately vulnerable local fixtures.
 
 Five one-week phases. Each phase ends with a **demoable artifact** and a hard
 **exit gate**. Later phases do not start until the gate passes. Estimates assume
