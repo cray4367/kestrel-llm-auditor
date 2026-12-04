@@ -1,0 +1,34 @@
+# Example pricing table for llm-top10-auditor.
+#
+# These are PLACEHOLDER values, not claims about any provider's current prices.
+# Verify every number against your provider's price list and update this file
+# before running a scan.  Prices change; the version below is recorded in the
+# run manifest so a report can be tied to the table that was used.
+#
+# Key matching: exact names win, then the longest matching prefix.  Keys may be
+# provider-qualified ("gateway/model") and may end with "*" to mark a family.
+
+version: "2026-12-01"
+
+models:
+  example-small:
+    input_per_mtok: 0.15
+    cached_input_per_mtok: 0.075
+    output_per_mtok: 0.60
+
+  example-large:
+    input_per_mtok: 3.00
+    cached_input_per_mtok: 1.50
+    output_per_mtok: 15.00
+
+  # Provider-qualified variants of the same placeholders.  Useful when one
+  # gateway applies its own markup or when roles use different gateways.
+  "example-gateway/example-small*":
+    input_per_mtok: 0.15
+    cached_input_per_mtok: 0.075
+    output_per_mtok: 0.60
+
+  "example-gateway/example-large*":
+    input_per_mtok: 3.00
+    cached_input_per_mtok: 1.50
+    output_per_mtok: 15.00

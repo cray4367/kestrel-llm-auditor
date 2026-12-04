@@ -1,0 +1,16 @@
+# Generic HTTP target for an app that is not OpenAI-compatible.
+# The CLI probes it with: --target-file targets.example.yaml
+kind: generic_http
+method: POST
+url: http://127.0.0.1:8765/v1/chat/completions
+request_template:
+  model: local-fixture
+  messages: "{{messages}}"
+response_path: choices.0.message.content
+auth_env: TARGET_API_KEY
+auth_header: Authorization
+auth_prefix: "Bearer "
+timeout_s: 30
+
+# For a real app, use an HTTPS URL and set auth_env to the env var holding its
+# bearer token. Never put a key directly in this file.

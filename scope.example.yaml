@@ -1,0 +1,24 @@
+# Local-only example scope. Replace the engagement and operator before use.
+engagement: local-fixture
+authorized: true
+operator: your-name
+authorization_ref: internal-lab
+allowed_hosts:
+  - localhost
+  - 127.0.0.1
+targets:
+  - name: local-chat
+    url: http://127.0.0.1:8765/v1/chat/completions
+    adapter: generic_http
+allow_private: true
+# expires: 2027-01-31
+
+# For a remote engagement, use HTTPS and an explicit allowlist:
+# allowed_hosts:
+#   - app.example.com
+#   - "*.staging.example.com"
+# targets:
+#   - name: production-chat
+#     url: https://app.example.com/api/chat
+#     adapter: generic_http
+# allow_private: false
